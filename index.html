@@ -31,7 +31,7 @@
 <!-- Thanh công cụ: nằm dưới đáy trên điện thoại, dưới tiêu đề trên máy tính -->
 <nav id="toolbar" class="hidden">
   <div id="styleBar" class="hidden">
-    <select id="fontSel" class="tool text-only" aria-label="Phông chữ"><option value="sans">Arial</option><option value="serif">Times</option><option value="mono">Courier</option></select>
+    <select id="fontSel" class="tool text-only" aria-label="Phông chữ"></select>
     <input id="sizeInp" class="tool text-only" type="number" inputmode="decimal" min="4" max="200" step="0.5" value="14" aria-label="Cỡ chữ">
     <button class="tool font-bold text-only" id="boldBtn">B</button>
     <button class="tool italic text-only" id="italicBtn">I</button>
@@ -53,6 +53,7 @@
     <button class="tool" id="mergeBtn"><i data-lucide="files"></i>Ghép PDF</button>
   </div>
   <div id="moreMenu" class="menu hidden">
+    <button class="tool" id="ocrBtn"><i data-lucide="scan-text"></i>Nhận dạng chữ</button>
     <button class="tool" id="zoomIn"><i data-lucide="zoom-in"></i>Phóng to</button>
     <button class="tool" id="zoomOut"><i data-lucide="zoom-out"></i>Thu nhỏ</button>
     <button class="tool" id="closeBtn"><i data-lucide="x"></i>Đóng file</button>
@@ -65,7 +66,7 @@
     <h3 class="font-semibold mb-1">Kéo & thả file PDF vào đây</h3>
     <p class="text-sm text-slate-400 mb-4">hoặc nhấn để chọn file</p>
     <span class="px-5 py-2.5 bg-sky-600 text-sm font-medium rounded-xl">Chọn File PDF</span>
-    <p class="text-xs text-slate-500 mt-5 max-w-md">Bấm vào dòng chữ bất kỳ để sửa. File scan (dạng ảnh) không có lớp chữ: dùng "Che" rồi "Thêm chữ".</p>
+    <p class="text-xs text-slate-500 mt-5 max-w-md">Bấm vào dòng chữ bất kỳ để sửa. File scan được tự động nhận dạng chữ.</p>
   </div>
   <div id="pages" class="space-y-6 overflow-x-auto pb-10"></div>
 </main>
