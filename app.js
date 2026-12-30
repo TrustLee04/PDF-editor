@@ -41,7 +41,17 @@ function restore(from, to) {
   ({ pages, objects } = JSON.parse(from.pop()));
   selected = null; renderAll(); updateButtons();
 }
-function updateButtons() { $('undoBtn').disabled = !undoStack.length; $('redoBtn').disabled = !redoStack.length; }
+function updateButtons() { $('undoBtn').disabled = !undoStack.length; $('redoBtn').disabled = !redoStack.length; syncBars(); }
+// Chỉ hiện thanh định dạng khi đang cần đến
+function syncBars() {
+  const o = current(), type = o?.type;
+  const text = mode === 'text' || type === 'text';
+  const colored = text || mode === 'pen' || type === 'pen' || type === 'rect';
+  $('styleBar').classList.toggle('hidden', !(colored || o));
+  document.querySelectorAll('.text-only').forEach(e => e.classList.toggle('hidden', !text));
+  document.querySelector('.color-only').classList.toggle('hidden', !colored);
+  document.querySelector('.selected-only').classList.toggle('hidden', !o);
+}
 
 /* ---------- Mở file ---------- */
 function busy(text) { $('busyText').textContent = text || ''; $('busy').classList.toggle('hidden', !text); $('busy').classList.toggle('flex', !!text); }
@@ -66,8 +76,10 @@ async function openFile(file) {
     pages.push(...added);
     if (first) {
       fileName = file.name.replace(/\.pdf$/i, '');
-      zoom = Math.min(1.5, (Math.min(innerWidth, 1152) - 40) / added[0].w);
-      $('dropzone').classList.add('hidden'); $('toolbar').classList.remove('hidden');
+      zoom = fitZoom(added[0]);
+      $('dropzone').classList.add('hidden'); $('toolbar').classList.remove('hidden'); $('topActions').classList.remove('hidden');
+      document.body.classList.add('editing');
+      loadFont({ font: 'sans' }).catch(() => {}); // tải trước để bàn phím mở ngay khi chạm
     }
     updateButtons(); renderAll();
   } catch (e) {
@@ -75,6 +87,14 @@ async function openFile(file) {
     alert(/encrypt/i.test(e.message) ? 'File PDF đang được bảo vệ/mã hoá nên không sửa được.' : 'Không mở được file: ' + e.message);
   } finally { busy(); }
 }
+
+// Vừa khít bề ngang màn hình
+const fitZoom = p => Math.min(1.5, (Math.min(document.documentElement.clientWidth, 1152) - 24) / (p.rot % 180 ? p.h : p.w));
+let lastWidth = innerWidth;
+addEventListener('resize', () => {
+  if (innerWidth === lastWidth || !pages.length) return; // bàn phím bật/tắt chỉ đổi chiều cao
+  lastWidth = innerWidth; zoom = fitZoom(pages[0]); renderAll();
+});
 
 /* ---------- Đọc các dòng chữ có sẵn ---------- */
 async function extractLines(page, vp) {
@@ -137,12 +157,12 @@ function renderAll() {
   pages.forEach((p, n) => {
     const side = p.rot % 180 !== 0;
     const sec = document.createElement('section');
-    sec.innerHTML = `<div class="flex items-center justify-center gap-2 mb-2 text-xs text-slate-400">
+    sec.innerHTML = `<div class="flex items-center justify-center gap-1 mb-1 text-xs text-slate-400">
         <span>Trang ${n + 1}/${pages.length}</span>
-        <button class="tool" data-act="up" title="Chuyển lên"><i data-lucide="arrow-up"></i></button>
-        <button class="tool" data-act="down" title="Chuyển xuống"><i data-lucide="arrow-down"></i></button>
-        <button class="tool" data-act="rotate" title="Xoay 90°"><i data-lucide="rotate-cw"></i></button>
-        <button class="tool" data-act="remove" title="Xoá trang"><i data-lucide="trash-2"></i></button>
+        <button class="page-btn" data-act="up" title="Chuyển lên"><i data-lucide="arrow-up"></i></button>
+        <button class="page-btn" data-act="down" title="Chuyển xuống"><i data-lucide="arrow-down"></i></button>
+        <button class="page-btn" data-act="rotate" title="Xoay 90°"><i data-lucide="rotate-cw"></i></button>
+        <button class="page-btn" data-act="remove" title="Xoá trang"><i data-lucide="trash-2"></i></button>
       </div>`;
     sec.querySelectorAll('[data-act]').forEach(b => b.onclick = () => pageAction(b.dataset.act, n));
     const wrap = document.createElement('div');
@@ -177,7 +197,7 @@ async function renderPage(stage) {
     el.className = 'line'; el.dataset.key = key;
     el.hidden = objects.some(o => o.lineKey === key);
     place(el, { x: ln.x, y: ln.y - ln.size * 0.95, w: ln.w, h: ln.size * 1.25 });
-    el.onpointerdown = e => { if (mode !== 'select') return; e.stopPropagation(); e.preventDefault(); editLine(p, layer, canvas, k / zoom, ln, key); };
+    el.onclick = () => { if (mode === 'select') editLine(p, layer, canvas, k / zoom, ln, key); };
     layer.prepend(el);
   });
 }
@@ -253,8 +273,9 @@ function select(o) {
     if (prev.orig && JSON.stringify({ ...prev, orig: undefined }) === prev.orig) discardEdit(prev);
     else redraw(prev);
   }
-  if (!o) return;
+  if (!o) return syncBars();
   redraw(o);
+  syncBars();
   if (o.type === 'text') { $('fontSel').value = o.font; $('sizeInp').value = o.size; $('boldBtn').classList.toggle('active', o.bold); $('italicBtn').classList.toggle('active', o.italic); }
   if (o.color) $('colorInp').value = o.color;
 }
@@ -299,6 +320,7 @@ function startDrag(e, o, p, layer, resize) {
   if (mode !== 'select') return;
   e.stopPropagation(); e.preventDefault();
   document.activeElement?.blur();
+  const wasSelected = selected === o.id;
   select(o);
   const [sx, sy] = toPage(e, layer, p), orig = structuredClone(o), before = snapshot();
   let moved = false;
@@ -312,22 +334,28 @@ function startDrag(e, o, p, layer, resize) {
     } else if (o.type === 'pen') o.points = orig.points.map(([a, b]) => [a + dx, b + dy]);
     else { o.x = orig.x + dx; o.y = orig.y + dy; }
     redraw(o);
-  }, () => { if (moved) { undoStack.push(before); redoStack = []; dirty = true; updateButtons(); } });
+  }, () => {
+    if (moved) { undoStack.push(before); redoStack = []; dirty = true; updateButtons(); }
+    else if (wasSelected && !resize && o.type === 'text') startTyping(o); // chạm lần nữa để sửa chữ
+  });
 }
 
 function bindLayer(layer, p) {
-  layer.addEventListener('pointerdown', async e => {
+  layer.addEventListener('click', async e => {
     if (mode === 'select') { if (e.target === layer) { document.activeElement?.blur(); select(null); } return; }
-    e.preventDefault();
-    const [x, y] = toPage(e, layer, p);
     if (mode === 'text') {
+      const [x, y] = toPage(e, layer, p);
       const o = { id: newId(), type: 'text', page: p.id, text: '', x, font: $('fontSel').value, size: +$('sizeInp').value || 14,
         bold: $('boldBtn').classList.contains('active'), italic: $('italicBtn').classList.contains('active'), color: $('colorInp').value };
       o.y = y - o.size * 0.6;
       try { await loadFont(o); } catch (err) { return alert(err.message); }
       commit(); objects.push(o); setMode('select'); select(o); startTyping(o);
-      return;
     }
+  });
+  layer.addEventListener('pointerdown', e => {
+    if (mode === 'select' || mode === 'text' || !e.isPrimary) return;
+    e.preventDefault();
+    const [x, y] = toPage(e, layer, p);
     commit();
     const o = mode === 'pen'
       ? { id: newId(), type: 'pen', page: p.id, points: [[x, y]], color: $('colorInp').value === '#000000' ? '#1d4ed8' : $('colorInp').value, width: 2 }
@@ -405,6 +433,7 @@ function setMode(m) {
   mode = m;
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
   document.querySelectorAll('.layer').forEach(l => { l.className = 'layer mode-' + m; drawObjects(l.parentElement.page, l); });
+  syncBars();
 }
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { select(null); setMode(b.dataset.mode); });
 
@@ -423,7 +452,7 @@ for (const [id, prop] of [['boldBtn', 'bold'], ['italicBtn', 'italic']])
 
 function removeSelected() {
   const o = current(); if (!o) return;
-  commit(); objects = objects.filter(x => x !== o); selected = null; redraw(o);
+  commit(); objects = objects.filter(x => x !== o); selected = null; redraw(o); syncBars();
   const line = o.lineKey && layerOf(o.page)?.querySelector(`[data-key="${o.lineKey}"]`);
   if (line) line.hidden = false; // khôi phục chữ gốc
 }
@@ -506,20 +535,56 @@ async function flatten(bytes) {
   return out.save();
 }
 
-$('saveBtn').onclick = async () => {
+/* ---------- Hoàn tất: chia sẻ hoặc tải xuống ---------- */
+let result = null; // File PDF vừa tạo
+
+const showDone = v => { $('doneModal').classList.toggle('hidden', !v); $('doneModal').classList.toggle('flex', v); };
+
+// Tạo file trước, để nút Chia sẻ gọi được ngay khi người dùng chạm (yêu cầu của trình duyệt)
+async function prepare() {
   document.activeElement?.blur();
   select(null);
   busy('Đang tạo file PDF...');
   try {
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([await buildPdf()], { type: 'application/pdf' }));
-    link.download = fileName + '_edited.pdf';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-    dirty = false;
-  } catch (e) { console.error(e); alert('Lỗi khi xuất PDF: ' + e.message); }
+    result = new File([await buildPdf()], fileName + '_edited.pdf', { type: 'application/pdf' });
+    $('doneInfo').textContent = `${result.name} • ${(result.size / 1048576).toFixed(2)} MB`;
+    const canShare = !!navigator.canShare?.({ files: [result] });
+    $('shareBtn').classList.toggle('hidden', !canShare);
+    $('shareNote').classList.toggle('hidden', canShare);
+    showDone(true);
+  } catch (e) { console.error(e); showDone(false); alert('Lỗi khi xuất PDF: ' + e.message); }
   finally { busy(); }
+}
+$('doneBtn').onclick = prepare;
+$('secureChk').onchange = prepare;
+$('backBtn').onclick = () => showDone(false);
+
+$('shareBtn').onclick = async () => {
+  try {
+    await navigator.share({ files: [result], title: result.name });
+    dirty = false;
+  } catch (e) {
+    if (e.name !== 'AbortError') alert('Không chia sẻ được. Bạn hãy bấm "Tải xuống" rồi gửi file.');
+  }
 };
+$('saveBtn').onclick = () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(result);
+  link.download = result.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  dirty = false;
+};
+
+/* ---------- Menu Chèn / Thêm ---------- */
+function closeMenus(except) {
+  document.querySelectorAll('[data-menu]').forEach(b => {
+    const open = b.dataset.menu === except && $(except).classList.contains('hidden');
+    b.classList.toggle('open', open); $(b.dataset.menu).classList.toggle('hidden', !open);
+  });
+}
+document.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => closeMenus(b.dataset.menu));
+addEventListener('click', e => { if (!e.target.closest('[data-menu]')) closeMenus(); });
 
 /* ---------- Chọn file ---------- */
 $('dropzone').onclick = () => $('fileInput').click();
