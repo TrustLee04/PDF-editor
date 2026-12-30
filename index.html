@@ -13,53 +13,53 @@
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen">
 
-<header class="border-b border-slate-800 bg-slate-900/95 backdrop-blur sticky top-0 z-50">
-  <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-    <div class="flex items-center gap-3">
-      <div class="p-2 bg-sky-600/20 text-sky-500 rounded-xl"><i data-lucide="file-pen-line" class="w-6 h-6"></i></div>
-      <div>
-        <h1 class="font-bold text-lg leading-tight">SecurePDF Editor</h1>
-        <p class="text-xs text-slate-400">Sửa nội dung PDF ngay trên trình duyệt</p>
-      </div>
+<header id="appbar" class="border-b border-slate-800 bg-slate-900/95 backdrop-blur sticky top-0 z-50">
+  <div class="max-w-6xl mx-auto h-14 px-3 flex items-center gap-2">
+    <div class="p-1.5 bg-sky-600/20 text-sky-500 rounded-xl"><i data-lucide="file-pen-line" class="w-5 h-5"></i></div>
+    <div class="flex-1 min-w-0">
+      <h1 class="font-bold leading-tight truncate">SecurePDF</h1>
+      <p class="hidden sm:block text-xs text-slate-400">Sửa PDF ngay trên trình duyệt, không tải file lên server</p>
     </div>
-    <div class="flex items-center gap-2 px-3 py-1.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-full text-xs font-medium">
-      <i data-lucide="shield-check" class="w-4 h-4"></i><span class="hidden sm:inline">Không tải file lên server</span><span class="sm:hidden">Local</span>
-    </div>
-  </div>
-
-  <!-- Thanh công cụ -->
-  <div id="toolbar" class="hidden max-w-6xl mx-auto px-4 pb-3 space-y-2">
-    <div class="flex flex-wrap gap-2">
-      <button class="tool active" data-mode="select"><i data-lucide="mouse-pointer-2"></i>Chọn / Sửa chữ</button>
-      <button class="tool" data-mode="text"><i data-lucide="type"></i>Thêm chữ</button>
-      <button class="tool" data-mode="white"><i data-lucide="eraser"></i>Che</button>
-      <button class="tool" data-mode="mark"><i data-lucide="highlighter"></i>Tô sáng</button>
-      <button class="tool" data-mode="pen"><i data-lucide="pencil"></i>Vẽ</button>
-      <button class="tool" id="imgBtn"><i data-lucide="image"></i>Ảnh</button>
-      <button class="tool" id="signBtn"><i data-lucide="signature"></i>Chữ ký</button>
-      <span class="flex-1"></span>
-      <button class="tool" id="undoBtn" title="Hoàn tác (Ctrl+Z)"><i data-lucide="undo-2"></i></button>
-      <button class="tool" id="redoBtn" title="Làm lại (Ctrl+Y)"><i data-lucide="redo-2"></i></button>
-      <button class="tool" id="zoomOut" title="Thu nhỏ"><i data-lucide="zoom-out"></i></button>
-      <button class="tool" id="zoomIn" title="Phóng to"><i data-lucide="zoom-in"></i></button>
-    </div>
-    <div class="flex flex-wrap items-center gap-2 text-xs">
-      <select id="fontSel" class="tool"><option value="sans">Arial (Arimo)</option><option value="serif">Times (Tinos)</option><option value="mono">Courier (Cousine)</option></select>
-      <label class="tool">Cỡ <input id="sizeInp" type="number" min="4" max="200" step="0.5" value="14" class="w-14 bg-transparent outline-none"></label>
-      <button class="tool font-bold" id="boldBtn">B</button>
-      <button class="tool italic" id="italicBtn">I</button>
-      <label class="tool">Màu <input id="colorInp" type="color" value="#000000" class="w-7 h-5 bg-transparent"></label>
-      <button class="tool" id="delBtn" title="Xoá đối tượng đang chọn (phím Delete)"><i data-lucide="trash-2"></i>Bỏ đối tượng</button>
-      <span class="flex-1"></span>
-      <label class="tool" title="Trang có chỗ sửa/che sẽ được chuyển thành ảnh, chữ cũ không thể sao chép lại được"><input id="secureChk" type="checkbox">Xoá hẳn nội dung bị che</label>
-      <button class="tool" id="mergeBtn"><i data-lucide="files"></i>Ghép PDF</button>
-      <button class="tool" id="closeBtn"><i data-lucide="x"></i>Đóng</button>
-      <button id="saveBtn" class="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-semibold"><i data-lucide="download" class="w-4 h-4"></i>Tải xuống</button>
+    <div id="topActions" class="hidden flex items-center gap-2">
+      <button class="tool" id="undoBtn" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác"><i data-lucide="undo-2"></i></button>
+      <button class="tool" id="redoBtn" title="Làm lại (Ctrl+Y)" aria-label="Làm lại"><i data-lucide="redo-2"></i></button>
+      <button id="doneBtn" class="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-sm font-semibold"><i data-lucide="check" class="w-4 h-4"></i>Xong</button>
     </div>
   </div>
 </header>
 
-<main class="max-w-6xl mx-auto px-4 py-6">
+<!-- Thanh công cụ: nằm dưới đáy trên điện thoại, dưới tiêu đề trên máy tính -->
+<nav id="toolbar" class="hidden">
+  <div id="styleBar" class="hidden">
+    <select id="fontSel" class="tool text-only" aria-label="Phông chữ"><option value="sans">Arial</option><option value="serif">Times</option><option value="mono">Courier</option></select>
+    <input id="sizeInp" class="tool text-only" type="number" inputmode="decimal" min="4" max="200" step="0.5" value="14" aria-label="Cỡ chữ">
+    <button class="tool font-bold text-only" id="boldBtn">B</button>
+    <button class="tool italic text-only" id="italicBtn">I</button>
+    <input id="colorInp" class="tool color-only" type="color" value="#000000" aria-label="Màu">
+    <button class="tool selected-only" id="delBtn" aria-label="Bỏ đối tượng"><i data-lucide="trash-2"></i></button>
+  </div>
+  <div class="tools">
+    <button class="nav-btn active" data-mode="select"><i data-lucide="mouse-pointer-2"></i>Sửa</button>
+    <button class="nav-btn" data-mode="text"><i data-lucide="type"></i>Chữ</button>
+    <button class="nav-btn" data-mode="white"><i data-lucide="eraser"></i>Che</button>
+    <button class="nav-btn" data-mode="mark"><i data-lucide="highlighter"></i>Tô</button>
+    <button class="nav-btn" data-mode="pen"><i data-lucide="pencil"></i>Vẽ</button>
+    <button class="nav-btn" data-menu="insertMenu"><i data-lucide="plus-circle"></i>Chèn</button>
+    <button class="nav-btn" data-menu="moreMenu"><i data-lucide="ellipsis"></i>Thêm</button>
+  </div>
+  <div id="insertMenu" class="menu hidden">
+    <button class="tool" id="imgBtn"><i data-lucide="image"></i>Ảnh</button>
+    <button class="tool" id="signBtn"><i data-lucide="signature"></i>Chữ ký</button>
+    <button class="tool" id="mergeBtn"><i data-lucide="files"></i>Ghép PDF</button>
+  </div>
+  <div id="moreMenu" class="menu hidden">
+    <button class="tool" id="zoomIn"><i data-lucide="zoom-in"></i>Phóng to</button>
+    <button class="tool" id="zoomOut"><i data-lucide="zoom-out"></i>Thu nhỏ</button>
+    <button class="tool" id="closeBtn"><i data-lucide="x"></i>Đóng file</button>
+  </div>
+</nav>
+
+<main class="max-w-6xl mx-auto px-3 py-4">
   <div id="dropzone" class="border-2 border-dashed border-slate-700 hover:border-sky-600 bg-slate-800/20 rounded-2xl p-8 text-center cursor-pointer flex flex-col items-center justify-center min-h-[360px]">
     <div class="p-4 bg-slate-800 text-sky-500 rounded-full mb-4"><i data-lucide="upload-cloud" class="w-10 h-10"></i></div>
     <h3 class="font-semibold mb-1">Kéo & thả file PDF vào đây</h3>
@@ -83,6 +83,27 @@
       <button class="tool" id="signCancel">Huỷ</button>
       <button class="tool active" id="signOk">Chèn</button>
     </div>
+  </div>
+</div>
+
+<!-- Bảng hoàn tất: chia sẻ hoặc tải xuống -->
+<div id="doneModal" class="hidden fixed inset-0 z-[60] bg-black/70 items-end sm:items-center justify-center sm:p-4">
+  <div class="sheet bg-slate-800 border border-slate-700 rounded-t-3xl sm:rounded-2xl p-5 w-full max-w-md space-y-4">
+    <div class="flex items-center gap-3">
+      <div class="p-2.5 bg-emerald-500/20 text-emerald-400 rounded-xl"><i data-lucide="check-circle" class="w-6 h-6"></i></div>
+      <div class="min-w-0">
+        <h3 class="font-semibold">File PDF đã sẵn sàng</h3>
+        <p id="doneInfo" class="text-xs text-slate-400 truncate"></p>
+      </div>
+    </div>
+    <label class="flex items-start gap-3 text-sm bg-slate-900/60 rounded-xl p-3">
+      <input id="secureChk" type="checkbox" class="mt-1">
+      <span>Xoá hẳn nội dung bị che<span class="block text-xs text-slate-400">Trang đã sửa thành ảnh, chữ cũ không sao chép lại được.</span></span>
+    </label>
+    <button id="shareBtn" class="w-full py-3 bg-sky-600 hover:bg-sky-500 rounded-xl font-semibold flex items-center justify-center gap-2"><i data-lucide="share-2" class="w-5 h-5"></i>Chia sẻ</button>
+    <p id="shareNote" class="hidden text-xs text-amber-400">Trình duyệt này không chia sẻ file trực tiếp được. Hãy tải xuống rồi gửi file.</p>
+    <button id="saveBtn" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-semibold flex items-center justify-center gap-2"><i data-lucide="download" class="w-5 h-5"></i>Tải xuống</button>
+    <button id="backBtn" class="w-full py-2 text-sm text-slate-400">Sửa tiếp</button>
   </div>
 </div>
 
