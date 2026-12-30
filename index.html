@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SecurePDF Editor - Chỉnh sửa PDF ngay trên trình duyệt</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+<header class="border-b border-slate-800 bg-slate-900/95 backdrop-blur sticky top-0 z-50">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="p-2 bg-sky-600/20 text-sky-500 rounded-xl"><i data-lucide="file-pen-line" class="w-6 h-6"></i></div>
+      <div>
+        <h1 class="font-bold text-lg leading-tight">SecurePDF Editor</h1>
+        <p class="text-xs text-slate-400">Sửa nội dung PDF ngay trên trình duyệt</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 px-3 py-1.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-full text-xs font-medium">
+      <i data-lucide="shield-check" class="w-4 h-4"></i><span class="hidden sm:inline">Không tải file lên server</span><span class="sm:hidden">Local</span>
+    </div>
+  </div>
+
+  <!-- Thanh công cụ -->
+  <div id="toolbar" class="hidden max-w-6xl mx-auto px-4 pb-3 space-y-2">
+    <div class="flex flex-wrap gap-2">
+      <button class="tool active" data-mode="select"><i data-lucide="mouse-pointer-2"></i>Chọn / Sửa chữ</button>
+      <button class="tool" data-mode="text"><i data-lucide="type"></i>Thêm chữ</button>
+      <button class="tool" data-mode="white"><i data-lucide="eraser"></i>Che</button>
+      <button class="tool" data-mode="mark"><i data-lucide="highlighter"></i>Tô sáng</button>
+      <button class="tool" data-mode="pen"><i data-lucide="pencil"></i>Vẽ</button>
+      <button class="tool" id="imgBtn"><i data-lucide="image"></i>Ảnh</button>
+      <button class="tool" id="signBtn"><i data-lucide="signature"></i>Chữ ký</button>
+      <span class="flex-1"></span>
+      <button class="tool" id="undoBtn" title="Hoàn tác (Ctrl+Z)"><i data-lucide="undo-2"></i></button>
+      <button class="tool" id="redoBtn" title="Làm lại (Ctrl+Y)"><i data-lucide="redo-2"></i></button>
+      <button class="tool" id="zoomOut" title="Thu nhỏ"><i data-lucide="zoom-out"></i></button>
+      <button class="tool" id="zoomIn" title="Phóng to"><i data-lucide="zoom-in"></i></button>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <select id="fontSel" class="tool"><option value="sans">Arial (Arimo)</option><option value="serif">Times (Tinos)</option><option value="mono">Courier (Cousine)</option></select>
+      <label class="tool">Cỡ <input id="sizeInp" type="number" min="4" max="200" step="0.5" value="14" class="w-14 bg-transparent outline-none"></label>
+      <button class="tool font-bold" id="boldBtn">B</button>
+      <button class="tool italic" id="italicBtn">I</button>
+      <label class="tool">Màu <input id="colorInp" type="color" value="#000000" class="w-7 h-5 bg-transparent"></label>
+      <button class="tool" id="delBtn" title="Xoá đối tượng đang chọn (phím Delete)"><i data-lucide="trash-2"></i>Bỏ đối tượng</button>
+      <span class="flex-1"></span>
+      <label class="tool" title="Trang có chỗ sửa/che sẽ được chuyển thành ảnh, chữ cũ không thể sao chép lại được"><input id="secureChk" type="checkbox">Xoá hẳn nội dung bị che</label>
+      <button class="tool" id="mergeBtn"><i data-lucide="files"></i>Ghép PDF</button>
+      <button class="tool" id="closeBtn"><i data-lucide="x"></i>Đóng</button>
+      <button id="saveBtn" class="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-semibold"><i data-lucide="download" class="w-4 h-4"></i>Tải xuống</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-6">
+  <div id="dropzone" class="border-2 border-dashed border-slate-700 hover:border-sky-600 bg-slate-800/20 rounded-2xl p-8 text-center cursor-pointer flex flex-col items-center justify-center min-h-[360px]">
+    <div class="p-4 bg-slate-800 text-sky-500 rounded-full mb-4"><i data-lucide="upload-cloud" class="w-10 h-10"></i></div>
+    <h3 class="font-semibold mb-1">Kéo & thả file PDF vào đây</h3>
+    <p class="text-sm text-slate-400 mb-4">hoặc nhấn để chọn file</p>
+    <span class="px-5 py-2.5 bg-sky-600 text-sm font-medium rounded-xl">Chọn File PDF</span>
+    <p class="text-xs text-slate-500 mt-5 max-w-md">Bấm vào dòng chữ bất kỳ để sửa. File scan (dạng ảnh) không có lớp chữ: dùng "Che" rồi "Thêm chữ".</p>
+  </div>
+  <div id="pages" class="space-y-6 overflow-x-auto pb-10"></div>
+</main>
+
+<input type="file" id="fileInput" accept="application/pdf" class="hidden">
+<input type="file" id="imgInput" accept="image/png,image/jpeg,image/webp" class="hidden">
+
+<!-- Khung ký tên -->
+<div id="signModal" class="hidden fixed inset-0 z-[60] bg-black/70 items-center justify-center p-4">
+  <div class="bg-slate-800 border border-slate-700 rounded-2xl p-4 w-full max-w-lg space-y-3">
+    <h3 class="font-semibold">Vẽ chữ ký của bạn</h3>
+    <canvas id="signPad" width="900" height="360" class="w-full bg-white rounded-xl" style="touch-action:none"></canvas>
+    <div class="flex justify-end gap-2">
+      <button class="tool" id="signClear">Xoá nét</button>
+      <button class="tool" id="signCancel">Huỷ</button>
+      <button class="tool active" id="signOk">Chèn</button>
+    </div>
+  </div>
+</div>
+
+<div id="busy" class="hidden fixed inset-0 z-[70] bg-black/60 items-center justify-center"><div class="bg-slate-800 rounded-2xl px-6 py-4 text-sm" id="busyText">Đang xử lý...</div></div>
+
+<script src="app.js"></script>
+</body>
+</html>
