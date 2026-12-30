@@ -30,13 +30,14 @@ body { font-family: 'Inter', sans-serif; }
 .nav-btn.active, .nav-btn.open { color:#38bdf8; background:rgba(2,132,199,.14); }
 #styleBar { display:flex; justify-content:center; gap:6px; padding:8px 8px 4px; }
 #styleBar .tool { height:38px; justify-content:center; }
-#fontSel { min-width:0; }
+#fontSel { min-width:0; max-width:130px; }
 #sizeInp { width:58px; font-size:16px; text-align:center; } /* 16px để iPhone không tự phóng to */
 #colorInp { width:44px; padding:6px; }
 .menu { position:absolute; bottom:calc(100% + 8px); right:8px; display:flex; flex-direction:column; gap:6px; padding:8px; background:#0f172a; border:1px solid #334155; border-radius:16px; min-width:160px; }
 .menu .tool { padding:12px 14px; font-size:14px; }
 #toolbar.hidden, #styleBar.hidden, .menu.hidden, #styleBar .hidden { display:none; }
 body.editing main { padding-bottom:140px; }
+.ocr-status { display:block; margin:0 auto 8px; padding:4px 12px; border-radius:99px; font-size:12px; color:#7dd3fc; background:rgba(2,132,199,.18); }
 .sheet { padding-bottom:calc(20px + env(safe-area-inset-bottom)); }
 .page-btn { padding:7px; border-radius:10px; }
 .page-btn:active { background:#1e293b; }
