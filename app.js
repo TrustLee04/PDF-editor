@@ -6,19 +6,31 @@ const { PDFDocument, rgb, degrees, LineCapStyle } = PDFLib;
 
 // Font có đủ dấu tiếng Việt, cùng độ rộng với Arial / Times / Courier
 const FAMILIES = {
-  sans:  { name: 'Arimo',   pkg: 'arimo',   ver: "0.4.3", base: 0.9465 },
-  serif: { name: 'Tinos',   pkg: 'tinos',   ver: "0.4.2", base: 0.9375 },
-  mono:  { name: 'Cousine', pkg: 'cousine', ver: "0.4.3", base: 0.8665 },
+  sans:         { label: 'Arial', name: 'Arimo', pkg: 'arimo', ver: '0.4.3', base: 0.9467 },
+  serif:        { label: 'Times New Roman', name: 'Tinos', pkg: 'tinos', ver: '0.4.2', base: 0.9374 },
+  mono:         { label: 'Courier New', name: 'Cousine', pkg: 'cousine', ver: '0.4.3', base: 0.8661 },
+  calibri:      { label: 'Calibri', name: 'Carlito', pkg: 'carlito', ver: '0.4.1', base: 0.9418 },
+  roboto:       { label: 'Roboto', name: 'Roboto', pkg: 'roboto', ver: '0.4.3', base: 0.9418 },
+  opensans:     { label: 'Open Sans', name: 'OpenSans', pkg: 'open-sans', ver: '0.4.2', base: 0.9879 },
+  bevietnam:    { label: 'Be Vietnam Pro', name: 'BeVietnamPro', pkg: 'be-vietnam-pro', ver: '0.4.1', base: 0.9675 },
+  montserrat:   { label: 'Montserrat', name: 'Montserrat', pkg: 'montserrat', ver: '0.4.2', base: 0.9585 },
+  nunito:       { label: 'Nunito', name: 'Nunito', pkg: 'nunito', ver: '0.4.2', base: 0.929 },
+  notoserif:    { label: 'Noto Serif', name: 'NotoSerif', pkg: 'noto-serif', ver: '0.4.2', base: 0.988 },
+  merriweather: { label: 'Merriweather', name: 'Merriweather', pkg: 'merriweather', ver: '0.4.2', base: 0.9555 },
+  playfair:     { label: 'Playfair Display', name: 'PlayfairDisplay', pkg: 'playfair-display', ver: '0.4.2', base: 1.0155 },
+  dancing:      { label: 'Dancing Script (viết tay)', name: 'DancingScript', pkg: 'dancing-script', ver: '0.4.2', base: 0.92, noItalic: true },
 };
 const fontCache = {};
-const variant = o => (o.bold ? (o.italic ? '700Bold_Italic' : '700Bold') : (o.italic ? '400Regular_Italic' : '400Regular'));
+const isItalic = o => !!o.italic && !FAMILIES[o.font].noItalic;
+const variant = o => (o.bold ? '700Bold' : '400Regular') + (isItalic(o) ? '_Italic' : '');
+document.getElementById('fontSel').innerHTML = Object.entries(FAMILIES).map(([key, f]) => `<option value="${key}">${f.label}</option>`).join('');
 function loadFont(o) {
   const f = FAMILIES[o.font], v = variant(o), key = f.pkg + v;
   return fontCache[key] ||= (async () => {
     const res = await fetch(`https://cdn.jsdelivr.net/npm/@expo-google-fonts/${f.pkg}@${f.ver}/${v}/${f.name}_${v}.ttf`);
     if (!res.ok) throw new Error('Không tải được font ' + f.name);
     const bytes = await res.arrayBuffer();
-    const face = new FontFace('ed-' + o.font, bytes.slice(0), { weight: o.bold ? '700' : '400', style: o.italic ? 'italic' : 'normal' });
+    const face = new FontFace('ed-' + o.font, bytes.slice(0), { weight: o.bold ? '700' : '400', style: isItalic(o) ? 'italic' : 'normal' });
     document.fonts.add(await face.load());
     return bytes;
   })().catch(e => { delete fontCache[key]; throw e; });
@@ -117,12 +129,23 @@ async function extractLines(page, vp) {
       const hint = real + ' ' + generic;
       lines.push({
         str: it.str, x, y, w, size, fontName: it.fontName,
-        font: /courier|mono|consol/i.test(hint) ? 'mono' : (/times|roman|georgia|cambria/i.test(real) || generic === 'serif') ? 'serif' : 'sans',
+        font: guessFont(real, generic),
         bold: /bold|black|heavy/i.test(real), italic: /italic|oblique/i.test(real),
       });
     }
   }
   return lines;
+}
+
+// Chọn font gần nhất với font gốc dựa vào tên
+function guessFont(real, generic) {
+  const name = real.replace(/[\s_-]/g, '').toLowerCase();
+  const found = ['calibri|carlito:calibri', 'roboto:roboto', 'opensans:opensans', 'bevietnam:bevietnam', 'montserrat:montserrat', 'nunito:nunito',
+    'notoserif:notoserif', 'merriweather:merriweather', 'playfair:playfair', 'dancing:dancing']
+    .map(s => s.split(':')).find(([pattern]) => new RegExp(pattern).test(name));
+  if (found) return found[1];
+  if (/courier|mono|consol/.test(name + generic.replace('-', ''))) return 'mono';
+  return /times|roman|georgia|cambria|tinos/.test(name) || generic === 'serif' ? 'serif' : 'sans';
 }
 
 // Lấy màu nền và màu chữ từ ảnh trang đã render
@@ -143,6 +166,83 @@ function sampleColors(canvas, box, k) {
   }
   const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
   return { bg: hex(bg), fg: hex(fg) };
+}
+
+/* ---------- OCR cho file scan ---------- */
+const ocrCache = {}; // kết quả theo "file:trang", không mất khi hoàn tác hay xoay
+let ocrWorker, ocrChain = Promise.resolve(), ocrProgress = null;
+const ocrPending = new Set();
+const ocrKey = p => p.src + ':' + p.index;
+
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok;
+    s.onerror = () => { s.remove(); fail(new Error('Không tải được thư viện OCR, hãy kiểm tra mạng.')); };
+    document.head.appendChild(s);
+  });
+}
+async function getOcrWorker() {
+  if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  return ocrWorker ||= Tesseract.createWorker(['vie', 'eng'], 1, {
+    logger: m => ocrProgress?.(m.status === 'recognizing text' ? `Đang nhận dạng chữ... ${Math.round(m.progress * 100)}%` : 'Đang tải dữ liệu nhận dạng (lần đầu hơi lâu)...'),
+  }).catch(e => { ocrWorker = null; throw e; });
+}
+
+// Trạng thái hiện ngay trên trang, không chặn thao tác khác
+function ocrStatus(p, text, retry) {
+  document.querySelectorAll('.stage').forEach(stage => {
+    if (ocrKey(stage.page) !== ocrKey(p)) return;
+    const sec = stage.closest('section');
+    let b = sec.querySelector('.ocr-status');
+    if (!text) return b?.remove();
+    if (!b) { b = document.createElement('button'); b.className = 'ocr-status'; sec.insertBefore(b, stage.parentElement); }
+    b.textContent = text; b.disabled = !retry; b.onclick = retry || null;
+  });
+}
+
+// Xếp hàng để mỗi lúc chỉ nhận dạng một trang (đỡ tốn bộ nhớ trên điện thoại)
+function queueOcr(p) {
+  if (!p) return;
+  const key = ocrKey(p);
+  if (ocrPending.has(key)) return ocrStatus(p, 'Đang chờ nhận dạng chữ...');
+  ocrPending.add(key);
+  ocrStatus(p, 'Đang chờ nhận dạng chữ...');
+  ocrChain = ocrChain.then(() => runOcr(p)).finally(() => ocrPending.delete(key));
+}
+
+async function runOcr(p) {
+  ocrProgress = text => ocrStatus(p, text);
+  ocrProgress('Đang chuẩn bị nhận dạng chữ...');
+  try {
+    await loadFont({ font: 'sans' });
+    const page = await sources[p.src].doc.getPage(p.index + 1);
+    // khoảng 200 DPI, giới hạn để điện thoại không hết bộ nhớ
+    const k = Math.min(2.8, 2600 / Math.max(p.w, p.h));
+    const vp = page.getViewport({ scale: k });
+    const canvas = document.createElement('canvas');
+    canvas.width = vp.width; canvas.height = vp.height;
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+    const { data } = await (await getOcrWorker()).recognize(canvas);
+    const measure = document.createElement('canvas').getContext('2d');
+    measure.font = "100px 'ed-sans'";
+    const lines = data.lines.filter(l => l.confidence > 40 && /[\p{L}\p{N}]/u.test(l.text)).map(l => {
+      const str = l.text.trim().normalize('NFC'), b = l.bbox;
+      const x = b.x0 / k, w = (b.x1 - b.x0) / k, h = (b.y1 - b.y0) / k;
+      // cỡ chữ suy ra từ bề ngang dòng, chặn theo chiều cao khung
+      const size = Math.min(h * 1.3, Math.max(h * 0.7, w / measure.measureText(str).width * 100));
+      return { str, x, w, size, y: (l.baseline.y0 + l.baseline.y1) / 2 / k, font: 'sans', bold: false, italic: false,
+        cover: { x: x - 1, y: b.y0 / k - 1, w: w + 2, h: h + 2 } };
+    });
+    ocrCache[ocrKey(p)] = lines;
+    ocrProgress = null;
+    ocrStatus(p, lines.length ? '' : 'Không thấy chữ. Bấm để thử lại', lines.length ? null : () => queueOcr(p));
+    document.querySelectorAll('.stage').forEach(s => { if (ocrKey(s.page) === ocrKey(p)) paintLines(s); });
+  } catch (e) {
+    console.error(e);
+    ocrProgress = null;
+    ocrStatus(p, 'Chưa nhận dạng được chữ (kiểm tra mạng). Bấm để thử lại', () => queueOcr(p));
+  }
 }
 
 /* ---------- Hiển thị ---------- */
@@ -190,13 +290,25 @@ async function renderPage(stage) {
   const canvas = stage.querySelector('canvas'), layer = stage.querySelector('.layer');
   canvas.width = vp.width; canvas.height = vp.height;
   await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-  const lines = await extractLines(page, page.getViewport({ scale: 1 }));
+  const textLines = await extractLines(page, page.getViewport({ scale: 1 }));
+  stage.textLines = textLines;
+  paintLines(stage);
+  if (!textLines.length && !ocrCache[ocrKey(p)]) queueOcr(p); // trang scan: tự nhận dạng
+}
+
+function paintLines(stage) {
+  if (!stage.textLines) return; // trang chưa vẽ xong
+  const p = stage.page, canvas = stage.querySelector('canvas'), layer = stage.querySelector('.layer');
+  const k = canvas.width / p.w, textLines = stage.textLines;
+  // chỉ lấy dòng OCR không đè lên chữ có sẵn
+  const lines = textLines.concat((ocrCache[ocrKey(p)] || []).filter(a => !textLines.some(b => Math.abs(a.y - b.y) < b.size * 0.6 && a.x < b.x + b.w && b.x < a.x + a.w)));
+  layer.querySelectorAll('.line').forEach(e => e.remove());
   lines.forEach((ln, i) => {
     const key = `${p.id}:${i}`;
     const el = document.createElement('div');
     el.className = 'line'; el.dataset.key = key;
     el.hidden = objects.some(o => o.lineKey === key);
-    place(el, { x: ln.x, y: ln.y - ln.size * 0.95, w: ln.w, h: ln.size * 1.25 });
+    place(el, ln.cover || { x: ln.x, y: ln.y - ln.size * 0.95, w: ln.w, h: ln.size * 1.25 });
     el.onclick = () => { if (mode === 'select') editLine(p, layer, canvas, k / zoom, ln, key); };
     layer.prepend(el);
   });
@@ -208,7 +320,7 @@ async function editLine(p, layer, canvas, ratio, ln, key) {
   const style = { font: ln.font, bold: ln.bold, italic: ln.italic };
   try { await loadFont(style); } catch (e) { return alert(e.message); }
   if (objects.some(o => o.lineKey === key)) return;
-  const cover = { x: ln.x - 1, y: ln.y - ln.size * 0.95, w: ln.w + 2, h: ln.size * 1.25 };
+  const cover = ln.cover || { x: ln.x - 1, y: ln.y - ln.size * 0.95, w: ln.w + 2, h: ln.size * 1.25 };
   const colors = sampleColors(canvas, cover, zoom * ratio);
   commit();
   const o = { id: newId(), type: 'text', page: p.id, lineKey: key, ...style, text: ln.str, size: Math.round(ln.size * 10) / 10,
@@ -245,7 +357,7 @@ function drawObjects(p, layer) {
     if (o.type === 'text') {
       el.classList.add('txt');
       el.textContent = o.text;
-      el.style.cssText = `left:${o.x * zoom}px;top:${o.y * zoom}px;font:${o.italic ? 'italic ' : ''}${o.bold ? 700 : 400} ${o.size * zoom}px/1.2 'ed-${o.font}';color:${o.color};font-kerning:none;font-variant-ligatures:none`;
+      el.style.cssText = `left:${o.x * zoom}px;top:${o.y * zoom}px;font:${isItalic(o) ? 'italic ' : ''}${o.bold ? 700 : 400} ${o.size * zoom}px/1.2 'ed-${o.font}';color:${o.color};font-kerning:none;font-variant-ligatures:none`;
       loadFont(o).catch(() => {});
       el.ondblclick = () => startTyping(o);
     } else {
@@ -407,6 +519,7 @@ function addImage(dataUrl) {
   img.onerror = () => alert('Không đọc được ảnh này.');
   img.src = dataUrl;
 }
+$('ocrBtn').onclick = () => queueOcr(visiblePage());
 $('imgBtn').onclick = () => $('imgInput').click();
 $('imgInput').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
@@ -473,6 +586,13 @@ addEventListener('keydown', e => {
 /* ---------- Xuất PDF ---------- */
 const color = hex => rgb(...[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255));
 
+// fontkit đọc lố cuối file ở một số font (vd. Cousine, Carlito) nên cần đệm thêm byte 0
+function padFont(buffer) {
+  const padded = new Uint8Array(buffer.byteLength + 64);
+  padded.set(new Uint8Array(buffer));
+  return padded;
+}
+
 async function buildPdf() {
   const out = await PDFDocument.create();
   out.registerFontkit(fontkit);
@@ -502,7 +622,7 @@ async function buildPdf() {
           page.drawLine({ start: pt(...o.points[i - 1]), end: pt(...o.points[i]), thickness: o.width, color: color(o.color), lineCap: LineCapStyle.Round });
       } else if (o.text) {
         const key = o.font + variant(o);
-        fonts[key] ||= await out.embedFont(await loadFont(o), { features: { liga: false, kern: false } });
+        fonts[key] ||= await out.embedFont(padFont(await loadFont(o)), { features: { liga: false, kern: false } });
         o.text.normalize('NFC').split('\n').forEach((line, i) => {
           if (line) page.drawText(line, { ...pt(o.x, o.y + o.size * (FAMILIES[o.font].base + i * 1.2)), size: o.size, font: fonts[key], color: color(o.color), rotate });
         });
