@@ -21,3 +21,32 @@ body { font-family: 'Inter', sans-serif; }
 .txt { white-space:pre; outline-offset:0; min-width:8px; }
 .txt[contenteditable="plaintext-only"], .txt[contenteditable="true"] { cursor:text; touch-action:auto; }
 .handle { position:absolute; right:-7px; bottom:-7px; width:14px; height:14px; border-radius:50%; background:#0284c7; border:2px solid #fff; cursor:nwse-resize; touch-action:none; }
+
+/* ---------- Thanh công cụ (mặc định: điện thoại) ---------- */
+#toolbar { position:fixed; left:0; right:0; bottom:0; z-index:50; background:#0f172a; border-top:1px solid #1e293b; padding-bottom:env(safe-area-inset-bottom); }
+.tools { display:grid; grid-template-columns:repeat(7, 1fr); max-width:560px; margin:0 auto; }
+.nav-btn { display:flex; flex-direction:column; align-items:center; gap:3px; padding:9px 0 7px; font-size:11px; color:#cbd5e1; }
+.nav-btn svg { width:20px; height:20px; }
+.nav-btn.active, .nav-btn.open { color:#38bdf8; background:rgba(2,132,199,.14); }
+#styleBar { display:flex; justify-content:center; gap:6px; padding:8px 8px 4px; }
+#styleBar .tool { height:38px; justify-content:center; }
+#fontSel { min-width:0; }
+#sizeInp { width:58px; font-size:16px; text-align:center; } /* 16px để iPhone không tự phóng to */
+#colorInp { width:44px; padding:6px; }
+.menu { position:absolute; bottom:calc(100% + 8px); right:8px; display:flex; flex-direction:column; gap:6px; padding:8px; background:#0f172a; border:1px solid #334155; border-radius:16px; min-width:160px; }
+.menu .tool { padding:12px 14px; font-size:14px; }
+#toolbar.hidden, #styleBar.hidden, .menu.hidden, #styleBar .hidden { display:none; }
+body.editing main { padding-bottom:140px; }
+.sheet { padding-bottom:calc(20px + env(safe-area-inset-bottom)); }
+.page-btn { padding:7px; border-radius:10px; }
+.page-btn:active { background:#1e293b; }
+.page-btn svg { width:17px; height:17px; }
+
+/* ---------- Máy tính ---------- */
+@media (min-width:768px) {
+  #toolbar { position:sticky; top:56px; bottom:auto; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; border-top:0; border-bottom:1px solid #1e293b; }
+  .tools { margin:0; grid-template-columns:repeat(7, 64px); }
+  #styleBar { order:2; padding:6px 0 6px 16px; }
+  .menu { bottom:auto; top:calc(100% + 8px); right:calc(50% - 224px); }
+  body.editing main { padding-bottom:40px; }
+}
