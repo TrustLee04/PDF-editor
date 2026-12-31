@@ -1,115 +1,156 @@
 <!DOCTYPE html>
-<html lang="vi" class="dark">
+<html lang="vi">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SecurePDF Editor - Chỉnh sửa PDF ngay trên trình duyệt</title>
-<script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
 <link rel="stylesheet" href="style.css">
+<script src="prefs.js"></script>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen">
+<body>
 
-<header id="appbar" class="border-b border-slate-800 bg-slate-900/95 backdrop-blur sticky top-0 z-50">
-  <div class="max-w-6xl mx-auto h-14 px-3 flex items-center gap-2">
-    <div class="p-1.5 bg-sky-600/20 text-sky-500 rounded-xl"><i data-lucide="file-pen-line" class="w-5 h-5"></i></div>
-    <div class="flex-1 min-w-0">
-      <h1 class="font-bold leading-tight truncate">SecurePDF</h1>
-      <p class="hidden sm:block text-xs text-slate-400">Sửa PDF ngay trên trình duyệt, không tải file lên server</p>
-    </div>
-    <div id="topActions" class="hidden flex items-center gap-2">
-      <button class="tool" id="undoBtn" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác"><i data-lucide="undo-2"></i></button>
-      <button class="tool" id="redoBtn" title="Làm lại (Ctrl+Y)" aria-label="Làm lại"><i data-lucide="redo-2"></i></button>
-      <button id="doneBtn" class="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-sm font-semibold"><i data-lucide="check" class="w-4 h-4"></i>Xong</button>
-    </div>
+<header id="appbar">
+  <div class="logo"><i data-lucide="file-pen-line"></i></div>
+  <div class="brand">
+    <strong>SecurePDF</strong>
+    <span id="docName"></span>
+  </div>
+  <div class="prefs">
+    <button class="tool lang-code" data-toggle="lang" data-i18n-title="lang">EN</button>
+    <button class="tool" data-toggle="theme" data-i18n-title="theme"><i data-lucide="sun" class="on-dark"></i><i data-lucide="moon" class="on-light"></i></button>
+  </div>
+  <div id="topActions" class="hidden">
+    <button class="tool" id="undoBtn" data-i18n-title="undo"><i data-lucide="undo-2"></i></button>
+    <button class="tool" id="redoBtn" data-i18n-title="redo"><i data-lucide="redo-2"></i></button>
+    <button id="doneBtn" class="btn btn-done"><i data-lucide="check"></i><span data-i18n="done"></span></button>
   </div>
 </header>
 
-<!-- Thanh công cụ: nằm dưới đáy trên điện thoại, dưới tiêu đề trên máy tính -->
+<!-- Công cụ: điện thoại nằm ở đáy; máy tính là cột trái và bảng định dạng bên phải -->
 <nav id="toolbar" class="hidden">
   <div id="styleBar" class="hidden">
-    <select id="fontSel" class="tool text-only" aria-label="Phông chữ"></select>
-    <input id="sizeInp" class="tool text-only" type="number" inputmode="decimal" min="4" max="200" step="0.5" value="14" aria-label="Cỡ chữ">
-    <button class="tool font-bold text-only" id="boldBtn">B</button>
-    <button class="tool italic text-only" id="italicBtn">I</button>
-    <input id="colorInp" class="tool color-only" type="color" value="#000000" aria-label="Màu">
-    <button class="tool selected-only" id="delBtn" aria-label="Bỏ đối tượng"><i data-lucide="trash-2"></i></button>
+    <h2 data-i18n="format"></h2>
+    <select id="fontSel" class="tool text-only" data-i18n-title="font"></select>
+    <input id="sizeInp" class="tool text-only" type="number" inputmode="decimal" min="4" max="200" step="0.5" value="14" data-i18n-title="size">
+    <button class="tool text-only" id="boldBtn" data-i18n-title="bold"><b>B</b></button>
+    <button class="tool text-only" id="italicBtn" data-i18n-title="italic"><i>I</i></button>
+    <input id="colorInp" class="tool color-only" type="color" value="#000000" data-i18n-title="color">
+    <button class="tool selected-only" id="delBtn" data-i18n-title="remove"><i data-lucide="trash-2"></i></button>
+  </div>
+  <div id="hint">
+    <h2 data-i18n="format"></h2>
+    <p data-i18n="hint"></p>
+    <dl>
+      <dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd data-i18n="kUndo"></dd>
+      <dt><kbd>Ctrl</kbd> <kbd>Y</kbd></dt><dd data-i18n="kRedo"></dd>
+      <dt><kbd>Delete</kbd></dt><dd data-i18n="kDel"></dd>
+      <dt><kbd>Esc</kbd></dt><dd data-i18n="kEsc"></dd>
+    </dl>
   </div>
   <div class="tools">
-    <button class="nav-btn active" data-mode="select"><i data-lucide="mouse-pointer-2"></i>Sửa</button>
-    <button class="nav-btn" data-mode="text"><i data-lucide="type"></i>Chữ</button>
-    <button class="nav-btn" data-mode="white"><i data-lucide="eraser"></i>Che</button>
-    <button class="nav-btn" data-mode="mark"><i data-lucide="highlighter"></i>Tô</button>
-    <button class="nav-btn" data-mode="pen"><i data-lucide="pencil"></i>Vẽ</button>
-    <button class="nav-btn" data-menu="insertMenu"><i data-lucide="plus-circle"></i>Chèn</button>
-    <button class="nav-btn" data-menu="moreMenu"><i data-lucide="ellipsis"></i>Thêm</button>
+    <button class="nav-btn active" data-mode="select"><i data-lucide="mouse-pointer-2"></i><span data-i18n="select"></span></button>
+    <button class="nav-btn" data-mode="text"><i data-lucide="type"></i><span data-i18n="text"></span></button>
+    <button class="nav-btn" data-mode="white"><i data-lucide="eraser"></i><span data-i18n="cover"></span></button>
+    <button class="nav-btn" data-mode="mark"><i data-lucide="highlighter"></i><span data-i18n="mark"></span></button>
+    <button class="nav-btn" data-mode="pen"><i data-lucide="pencil"></i><span data-i18n="pen"></span></button>
+    <button class="nav-btn" data-menu="insertMenu"><i data-lucide="plus-circle"></i><span data-i18n="insert"></span></button>
+    <button class="nav-btn" data-menu="moreMenu"><i data-lucide="ellipsis"></i><span data-i18n="more"></span></button>
   </div>
   <div id="insertMenu" class="menu hidden">
-    <button class="tool" id="imgBtn"><i data-lucide="image"></i>Ảnh</button>
-    <button class="tool" id="signBtn"><i data-lucide="signature"></i>Chữ ký</button>
-    <button class="tool" id="mergeBtn"><i data-lucide="files"></i>Ghép PDF</button>
+    <button class="tool" id="imgBtn"><i data-lucide="image"></i><span data-i18n="image"></span></button>
+    <button class="tool" id="signBtn"><i data-lucide="signature"></i><span data-i18n="sign"></span></button>
+    <button class="tool" id="mergeBtn"><i data-lucide="files"></i><span data-i18n="merge"></span></button>
   </div>
   <div id="moreMenu" class="menu hidden">
-    <button class="tool" id="ocrBtn"><i data-lucide="scan-text"></i>Nhận dạng chữ</button>
-    <button class="tool" id="zoomIn"><i data-lucide="zoom-in"></i>Phóng to</button>
-    <button class="tool" id="zoomOut"><i data-lucide="zoom-out"></i>Thu nhỏ</button>
-    <button class="tool" id="closeBtn"><i data-lucide="x"></i>Đóng file</button>
+    <button class="tool" id="ocrBtn"><i data-lucide="scan-text"></i><span data-i18n="ocr"></span></button>
+    <button class="tool" id="zoomIn"><i data-lucide="zoom-in"></i><span data-i18n="zoomIn"></span></button>
+    <button class="tool" id="zoomOut"><i data-lucide="zoom-out"></i><span data-i18n="zoomOut"></span></button>
+    <button class="tool phone-only" data-toggle="lang"><i data-lucide="languages"></i><span data-i18n="langItem"></span></button>
+    <button class="tool phone-only" data-toggle="theme"><i data-lucide="sun-moon"></i><span data-i18n="themeItem"></span></button>
+    <button class="tool" id="closeBtn"><i data-lucide="x"></i><span data-i18n="close"></span></button>
+  </div>
+  <div id="zoomBar">
+    <button class="tool" data-zoom="zoomOut" data-i18n-title="zoomOut"><i data-lucide="minus"></i></button>
+    <span id="zoomVal">100%</span>
+    <button class="tool" data-zoom="zoomIn" data-i18n-title="zoomIn"><i data-lucide="plus"></i></button>
   </div>
 </nav>
 
-<main class="max-w-6xl mx-auto px-3 py-4">
-  <div id="dropzone" class="border-2 border-dashed border-slate-700 hover:border-sky-600 bg-slate-800/20 rounded-2xl p-8 text-center cursor-pointer flex flex-col items-center justify-center min-h-[360px]">
-    <div class="p-4 bg-slate-800 text-sky-500 rounded-full mb-4"><i data-lucide="upload-cloud" class="w-10 h-10"></i></div>
-    <h3 class="font-semibold mb-1">Kéo & thả file PDF vào đây</h3>
-    <p class="text-sm text-slate-400 mb-4">hoặc nhấn để chọn file</p>
-    <span class="px-5 py-2.5 bg-sky-600 text-sm font-medium rounded-xl">Chọn File PDF</span>
-    <p class="text-xs text-slate-500 mt-5 max-w-md">Bấm vào dòng chữ bất kỳ để sửa. File scan được tự động nhận dạng chữ.</p>
+<aside id="thumbs" class="hidden"><h2 data-i18n="pagesTitle"></h2><div id="thumbList"></div></aside>
+
+<main>
+  <div id="dropzone">
+    <div class="hero">
+      <div class="hero-copy">
+        <h1 data-i18n="heroTitle"></h1>
+        <p data-i18n="heroSub"></p>
+        <div class="drop-box">
+          <i data-lucide="upload-cloud"></i>
+          <span data-i18n="drop"></span>
+          <button class="btn btn-primary" data-i18n="choose"></button>
+        </div>
+      </div>
+      <div class="paper" aria-hidden="true">
+        <strong data-i18n="demoTitle"></strong>
+        <i class="bar w90"></i><i class="bar w75"></i>
+        <div class="demo-line"><span data-i18n="demoRent"></span> <span class="demo-edit" data-i18n="demoNew"></span></div>
+        <i class="bar w85"></i><i class="bar w60"></i><i class="bar w80"></i>
+        <div class="demo-sign">
+          <svg viewBox="0 0 160 50"><path d="M6 36C20 8 32 6 30 24S22 46 40 30s16-16 18-4 8 10 16 0 10-8 12 0 10 8 22-4 14-6 32-8"/></svg>
+          <span data-i18n="demoSign"></span>
+        </div>
+      </div>
+    </div>
+    <ul class="features">
+      <li><i data-lucide="scan-text"></i><div><b data-i18n="f1"></b><span data-i18n="f1d"></span></div></li>
+      <li><i data-lucide="signature"></i><div><b data-i18n="f2"></b><span data-i18n="f2d"></span></div></li>
+      <li><i data-lucide="files"></i><div><b data-i18n="f3"></b><span data-i18n="f3d"></span></div></li>
+    </ul>
   </div>
-  <div id="pages" class="space-y-6 overflow-x-auto pb-10"></div>
+  <div id="pages"></div>
 </main>
 
 <input type="file" id="fileInput" accept="application/pdf" class="hidden">
 <input type="file" id="imgInput" accept="image/png,image/jpeg,image/webp" class="hidden">
 
 <!-- Khung ký tên -->
-<div id="signModal" class="hidden fixed inset-0 z-[60] bg-black/70 items-center justify-center p-4">
-  <div class="bg-slate-800 border border-slate-700 rounded-2xl p-4 w-full max-w-lg space-y-3">
-    <h3 class="font-semibold">Vẽ chữ ký của bạn</h3>
-    <canvas id="signPad" width="900" height="360" class="w-full bg-white rounded-xl" style="touch-action:none"></canvas>
-    <div class="flex justify-end gap-2">
-      <button class="tool" id="signClear">Xoá nét</button>
-      <button class="tool" id="signCancel">Huỷ</button>
-      <button class="tool active" id="signOk">Chèn</button>
+<div id="signModal" class="modal hidden">
+  <div class="dialog">
+    <h3 data-i18n="signTitle"></h3>
+    <canvas id="signPad" width="900" height="360"></canvas>
+    <div class="row">
+      <button class="tool" id="signClear" data-i18n="clear"></button>
+      <button class="tool" id="signCancel" data-i18n="cancel"></button>
+      <button class="tool active" id="signOk" data-i18n="insert"></button>
     </div>
   </div>
 </div>
 
 <!-- Bảng hoàn tất: chia sẻ hoặc tải xuống -->
-<div id="doneModal" class="hidden fixed inset-0 z-[60] bg-black/70 items-end sm:items-center justify-center sm:p-4">
-  <div class="sheet bg-slate-800 border border-slate-700 rounded-t-3xl sm:rounded-2xl p-5 w-full max-w-md space-y-4">
-    <div class="flex items-center gap-3">
-      <div class="p-2.5 bg-emerald-500/20 text-emerald-400 rounded-xl"><i data-lucide="check-circle" class="w-6 h-6"></i></div>
-      <div class="min-w-0">
-        <h3 class="font-semibold">File PDF đã sẵn sàng</h3>
-        <p id="doneInfo" class="text-xs text-slate-400 truncate"></p>
-      </div>
+<div id="doneModal" class="modal sheet hidden">
+  <div class="dialog">
+    <div class="done-head">
+      <i data-lucide="check-circle"></i>
+      <div><h3 data-i18n="ready"></h3><p id="doneInfo"></p></div>
     </div>
-    <label class="flex items-start gap-3 text-sm bg-slate-900/60 rounded-xl p-3">
-      <input id="secureChk" type="checkbox" class="mt-1">
-      <span>Xoá hẳn nội dung bị che<span class="block text-xs text-slate-400">Trang đã sửa thành ảnh, chữ cũ không sao chép lại được.</span></span>
+    <label class="secure">
+      <input id="secureChk" type="checkbox">
+      <span><span data-i18n="secure"></span><small data-i18n="secureD"></small></span>
     </label>
-    <button id="shareBtn" class="w-full py-3 bg-sky-600 hover:bg-sky-500 rounded-xl font-semibold flex items-center justify-center gap-2"><i data-lucide="share-2" class="w-5 h-5"></i>Chia sẻ</button>
-    <p id="shareNote" class="hidden text-xs text-amber-400">Trình duyệt này không chia sẻ file trực tiếp được. Hãy tải xuống rồi gửi file.</p>
-    <button id="saveBtn" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-semibold flex items-center justify-center gap-2"><i data-lucide="download" class="w-5 h-5"></i>Tải xuống</button>
-    <button id="backBtn" class="w-full py-2 text-sm text-slate-400">Sửa tiếp</button>
+    <button id="shareBtn" class="btn btn-primary wide"><i data-lucide="share-2"></i><span data-i18n="share"></span></button>
+    <p id="shareNote" class="hidden" data-i18n="noShare"></p>
+    <button id="saveBtn" class="btn btn-done wide"><i data-lucide="download"></i><span data-i18n="download"></span></button>
+    <button id="backBtn" class="btn wide" data-i18n="back"></button>
   </div>
 </div>
 
-<div id="busy" class="hidden fixed inset-0 z-[70] bg-black/60 items-center justify-center"><div class="bg-slate-800 rounded-2xl px-6 py-4 text-sm" id="busyText">Đang xử lý...</div></div>
+<div id="busy" class="modal hidden"><div class="dialog" id="busyText"></div></div>
 
+<script src="fontmatch.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
