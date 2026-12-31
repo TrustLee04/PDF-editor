@@ -1,5 +1,7 @@
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 lucide.createIcons();
+const { t } = Prefs;
+Prefs.apply();
 
 const $ = id => document.getElementById(id);
 const { PDFDocument, rgb, degrees, LineCapStyle } = PDFLib;
@@ -23,12 +25,12 @@ const FAMILIES = {
 const fontCache = {};
 const isItalic = o => !!o.italic && !FAMILIES[o.font].noItalic;
 const variant = o => (o.bold ? '700Bold' : '400Regular') + (isItalic(o) ? '_Italic' : '');
-document.getElementById('fontSel').innerHTML = Object.entries(FAMILIES).map(([key, f]) => `<option value="${key}">${f.label}</option>`).join('');
+document.getElementById('fontSel').innerHTML = Object.entries(FAMILIES).map(([key, f]) => `<option value="${key}">${key === 'dancing' ? 'Dancing Script' : f.label}</option>`).join('');
 function loadFont(o) {
   const f = FAMILIES[o.font], v = variant(o), key = f.pkg + v;
   return fontCache[key] ||= (async () => {
     const res = await fetch(`https://cdn.jsdelivr.net/npm/@expo-google-fonts/${f.pkg}@${f.ver}/${v}/${f.name}_${v}.ttf`);
-    if (!res.ok) throw new Error('Không tải được font ' + f.name);
+    if (!res.ok) throw new Error(t('fontFail', { name: f.name }));
     const bytes = await res.arrayBuffer();
     const face = new FontFace('ed-' + o.font, bytes.slice(0), { weight: o.bold ? '700' : '400', style: isItalic(o) ? 'italic' : 'normal' });
     document.fonts.add(await face.load());
@@ -70,8 +72,8 @@ function busy(text) { $('busyText').textContent = text || ''; $('busy').classLis
 
 async function openFile(file) {
   if (!file) return;
-  if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return alert('Vui lòng chọn file PDF!');
-  busy('Đang mở PDF...');
+  if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return alert(t('notPdf'));
+  busy(t('opening'));
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     await PDFDocument.load(bytes); // báo lỗi sớm nếu file bị mã hoá hoặc hỏng
@@ -88,20 +90,21 @@ async function openFile(file) {
     pages.push(...added);
     if (first) {
       fileName = file.name.replace(/\.pdf$/i, '');
-      zoom = fitZoom(added[0]);
-      $('dropzone').classList.add('hidden'); $('toolbar').classList.remove('hidden'); $('topActions').classList.remove('hidden');
+      $('dropzone').classList.add('hidden'); ['toolbar', 'topActions', 'thumbs'].forEach(id => $(id).classList.remove('hidden'));
       document.body.classList.add('editing');
+      $('docName').textContent = file.name;
+      zoom = fitZoom(added[0]); // đo sau khi khung soạn thảo đã hiện
       loadFont({ font: 'sans' }).catch(() => {}); // tải trước để bàn phím mở ngay khi chạm
     }
     updateButtons(); renderAll();
   } catch (e) {
     console.error(e);
-    alert(/encrypt/i.test(e.message) ? 'File PDF đang được bảo vệ/mã hoá nên không sửa được.' : 'Không mở được file: ' + e.message);
+    alert(/encrypt/i.test(e.message) ? t('encrypted') : t('openFail', { e: e.message }));
   } finally { busy(); }
 }
 
 // Vừa khít bề ngang màn hình
-const fitZoom = p => Math.min(1.5, (Math.min(document.documentElement.clientWidth, 1152) - 24) / (p.rot % 180 ? p.h : p.w));
+const fitZoom = p => Math.min(1.5, (Math.min($('pages').clientWidth, 1100) - 8) / (p.rot % 180 ? p.h : p.w));
 let lastWidth = innerWidth;
 addEventListener('resize', () => {
   if (innerWidth === lastWidth || !pages.length) return; // bàn phím bật/tắt chỉ đổi chiều cao
@@ -178,26 +181,26 @@ function loadScript(src) {
   return new Promise((ok, fail) => {
     const s = document.createElement('script');
     s.src = src; s.onload = ok;
-    s.onerror = () => { s.remove(); fail(new Error('Không tải được thư viện OCR, hãy kiểm tra mạng.')); };
+    s.onerror = () => { s.remove(); fail(new Error(t('ocrLib'))); };
     document.head.appendChild(s);
   });
 }
 async function getOcrWorker() {
   if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
   return ocrWorker ||= Tesseract.createWorker(['vie', 'eng'], 1, {
-    logger: m => ocrProgress?.(m.status === 'recognizing text' ? `Đang nhận dạng chữ... ${Math.round(m.progress * 100)}%` : 'Đang tải dữ liệu nhận dạng (lần đầu hơi lâu)...'),
+    logger: m => ocrProgress?.(m.status === 'recognizing text' ? 'ocrRun' : 'ocrData', { n: Math.round(m.progress * 100) }),
   }).catch(e => { ocrWorker = null; throw e; });
 }
 
 // Trạng thái hiện ngay trên trang, không chặn thao tác khác
-function ocrStatus(p, text, retry) {
+function ocrStatus(p, key, params = {}, retry) {
   document.querySelectorAll('.stage').forEach(stage => {
     if (ocrKey(stage.page) !== ocrKey(p)) return;
     const sec = stage.closest('section');
     let b = sec.querySelector('.ocr-status');
-    if (!text) return b?.remove();
+    if (!key) return b?.remove();
     if (!b) { b = document.createElement('button'); b.className = 'ocr-status'; sec.insertBefore(b, stage.parentElement); }
-    b.textContent = text; b.disabled = !retry; b.onclick = retry || null;
+    b.dataset.i18n = key; b.dataset.p = JSON.stringify(params); b.textContent = t(key, params); b.disabled = !retry; b.onclick = retry || null;
   });
 }
 
@@ -205,15 +208,30 @@ function ocrStatus(p, text, retry) {
 function queueOcr(p) {
   if (!p) return;
   const key = ocrKey(p);
-  if (ocrPending.has(key)) return ocrStatus(p, 'Đang chờ nhận dạng chữ...');
+  if (ocrPending.has(key)) return ocrStatus(p, 'ocrWait');
   ocrPending.add(key);
-  ocrStatus(p, 'Đang chờ nhận dạng chữ...');
+  ocrStatus(p, 'ocrWait');
   ocrChain = ocrChain.then(() => runOcr(p)).finally(() => ocrPending.delete(key));
 }
 
+// Nhận diện phông của từng dòng (không tính kiểu viết tay và chữ nghiêng)
+async function matchFonts(canvas, found, p) {
+  ocrStatus(p, 'ocrFontLoad');
+  const all = Object.keys(FAMILIES).filter(f => f !== 'dancing').flatMap(font => [{ font, bold: false }, { font, bold: true }]);
+  const loaded = await Promise.allSettled(all.map(loadFont));
+  const candidates = all.filter((_, i) => loaded[i].status === 'fulfilled');
+  const results = [];
+  for (let i = 0; i < found.length; i++) {
+    ocrStatus(p, 'ocrFont', { n: Math.round(i / found.length * 100) });
+    await new Promise(done => setTimeout(done)); // nhường cho giao diện
+    results.push(FontMatch.scoreLine(canvas, found[i].words, candidates));
+  }
+  return FontMatch.decide(results);
+}
+
 async function runOcr(p) {
-  ocrProgress = text => ocrStatus(p, text);
-  ocrProgress('Đang chuẩn bị nhận dạng chữ...');
+  ocrProgress = (key, params) => ocrStatus(p, key, params);
+  ocrProgress('ocrPrep');
   try {
     await loadFont({ font: 'sans' });
     const page = await sources[p.src].doc.getPage(p.index + 1);
@@ -225,23 +243,26 @@ async function runOcr(p) {
     await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
     const { data } = await (await getOcrWorker()).recognize(canvas);
     const measure = document.createElement('canvas').getContext('2d');
-    measure.font = "100px 'ed-sans'";
-    const lines = data.lines.filter(l => l.confidence > 40 && /[\p{L}\p{N}]/u.test(l.text)).map(l => {
+    const found = data.lines.filter(l => l.confidence > 40 && /[\p{L}\p{N}]/u.test(l.text));
+    const fonts = await matchFonts(canvas, found, p);
+    const lines = found.map((l, i) => {
       const str = l.text.trim().normalize('NFC'), b = l.bbox;
       const x = b.x0 / k, w = (b.x1 - b.x0) / k, h = (b.y1 - b.y0) / k;
       // cỡ chữ suy ra từ bề ngang dòng, chặn theo chiều cao khung
+      const { font, bold } = fonts[i];
+      measure.font = `${bold ? 700 : 400} 100px 'ed-${font}'`;
       const size = Math.min(h * 1.3, Math.max(h * 0.7, w / measure.measureText(str).width * 100));
-      return { str, x, w, size, y: (l.baseline.y0 + l.baseline.y1) / 2 / k, font: 'sans', bold: false, italic: false,
+      return { str, x, w, size, y: (l.baseline.y0 + l.baseline.y1) / 2 / k, font, bold, italic: false,
         cover: { x: x - 1, y: b.y0 / k - 1, w: w + 2, h: h + 2 } };
     });
     ocrCache[ocrKey(p)] = lines;
     ocrProgress = null;
-    ocrStatus(p, lines.length ? '' : 'Không thấy chữ. Bấm để thử lại', lines.length ? null : () => queueOcr(p));
+    ocrStatus(p, lines.length ? '' : 'ocrNone', {}, lines.length ? null : () => queueOcr(p));
     document.querySelectorAll('.stage').forEach(s => { if (ocrKey(s.page) === ocrKey(p)) paintLines(s); });
   } catch (e) {
     console.error(e);
     ocrProgress = null;
-    ocrStatus(p, 'Chưa nhận dạng được chữ (kiểm tra mạng). Bấm để thử lại', () => queueOcr(p));
+    ocrStatus(p, 'ocrFail', {}, () => queueOcr(p));
   }
 }
 
@@ -257,13 +278,10 @@ function renderAll() {
   pages.forEach((p, n) => {
     const side = p.rot % 180 !== 0;
     const sec = document.createElement('section');
-    sec.innerHTML = `<div class="flex items-center justify-center gap-1 mb-1 text-xs text-slate-400">
-        <span>Trang ${n + 1}/${pages.length}</span>
-        <button class="page-btn" data-act="up" title="Chuyển lên"><i data-lucide="arrow-up"></i></button>
-        <button class="page-btn" data-act="down" title="Chuyển xuống"><i data-lucide="arrow-down"></i></button>
-        <button class="page-btn" data-act="rotate" title="Xoay 90°"><i data-lucide="rotate-cw"></i></button>
-        <button class="page-btn" data-act="remove" title="Xoá trang"><i data-lucide="trash-2"></i></button>
-      </div>`;
+    const tools = [['up', 'arrow-up', 'up'], ['down', 'arrow-down', 'down'], ['rotate', 'rotate-cw', 'rotate'], ['remove', 'trash-2', 'delPage']];
+    sec.innerHTML = `<div class="page-head"><span data-i18n="pageN" data-p='{"n":${n + 1},"total":${pages.length}}'></span>`
+      + tools.map(([act, icon, key]) => `<button class="page-btn" data-act="${act}" data-i18n-title="${key}"><i data-lucide="${icon}"></i></button>`).join('') + '</div>';
+    Prefs.apply(sec);
     sec.querySelectorAll('[data-act]').forEach(b => b.onclick = () => pageAction(b.dataset.act, n));
     const wrap = document.createElement('div');
     wrap.className = 'wrap';
@@ -281,7 +299,45 @@ function renderAll() {
   });
   lucide.createIcons();
   window.scrollTo(0, scroll);
+  $('zoomVal').textContent = Math.round(zoom * 100) + '%';
+  renderThumbs();
 }
+
+/* ---------- Danh sách trang thu nhỏ (máy tính) ---------- */
+const thumbCache = {}; // ảnh xem trước của trang gốc
+async function thumbImage(p) {
+  return thumbCache[ocrKey(p)] ||= (async () => {
+    const page = await sources[p.src].doc.getPage(p.index + 1);
+    const vp = page.getViewport({ scale: 240 / Math.max(p.w, p.h) });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    return c.toDataURL('image/jpeg', 0.8);
+  })();
+}
+
+let thumbObserver;
+function renderThumbs() {
+  thumbObserver?.disconnect();
+  thumbObserver = new IntersectionObserver(es => es.forEach(async e => {
+    if (!e.isIntersecting) return;
+    thumbObserver.unobserve(e.target);
+    e.target.querySelector('img').src = await thumbImage(e.target.page);
+  }), { root: $('thumbs'), rootMargin: '300px' });
+  $('thumbList').replaceChildren(...pages.map((p, n) => {
+    const b = document.createElement('button');
+    b.className = 'thumb'; b.page = p;
+    b.innerHTML = `<span class="frame"><img alt="" style="transform:rotate(${p.rot}deg)"></span><span>${n + 1}</span>`;
+    b.onclick = () => document.querySelectorAll('#pages section')[n].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    thumbObserver.observe(b);
+    return b;
+  }));
+  markThumb();
+}
+function markThumb() {
+  const p = visiblePage();
+  document.querySelectorAll('.thumb').forEach(b => b.classList.toggle('current', b.page.id === p?.id));
+}
+addEventListener('scroll', () => requestAnimationFrame(markThumb), { passive: true });
 
 async function renderPage(stage) {
   const p = stage.page, page = await sources[p.src].doc.getPage(p.index + 1);
@@ -363,7 +419,7 @@ function drawObjects(p, layer) {
     } else {
       place(el, o);
       if (o.type === 'rect') { el.style.background = o.color; el.style.opacity = o.opacity; }
-      else el.innerHTML = `<img src="${assets[o.asset]}" class="w-full h-full pointer-events-none">`;
+      else el.innerHTML = `<img src="${assets[o.asset]}" class="obj-img">`;
       if (selected === o.id) {
         const h = document.createElement('div'); h.className = 'handle'; el.appendChild(h);
         h.addEventListener('pointerdown', e => startDrag(e, o, p, layer, true));
@@ -487,7 +543,7 @@ function bindLayer(layer, p) {
 function pageAction(act, n) {
   if (act === 'up' && n === 0) return;
   if (act === 'down' && n === pages.length - 1) return;
-  if (act === 'remove' && pages.length === 1) return alert('PDF phải còn ít nhất 1 trang.');
+  if (act === 'remove' && pages.length === 1) return alert(t('lastPage'));
   commit();
   if (act === 'up') [pages[n - 1], pages[n]] = [pages[n], pages[n - 1]];
   if (act === 'down') [pages[n + 1], pages[n]] = [pages[n], pages[n + 1]];
@@ -516,9 +572,10 @@ function addImage(dataUrl) {
     const o = { id: newId(), type: 'image', page: p.id, asset, x: (p.w - w) / 2, y: (p.h - h) / 2, w, h };
     objects.push(o); setMode('select'); select(o);
   };
-  img.onerror = () => alert('Không đọc được ảnh này.');
+  img.onerror = () => alert(t('badImage'));
   img.src = dataUrl;
 }
+document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => $(b.dataset.zoom).click());
 $('ocrBtn').onclick = () => queueOcr(visiblePage());
 $('imgBtn').onclick = () => $('imgInput').click();
 $('imgInput').onchange = e => {
@@ -664,7 +721,7 @@ const showDone = v => { $('doneModal').classList.toggle('hidden', !v); $('doneMo
 async function prepare() {
   document.activeElement?.blur();
   select(null);
-  busy('Đang tạo file PDF...');
+  busy(t('building'));
   try {
     result = new File([await buildPdf()], fileName + '_edited.pdf', { type: 'application/pdf' });
     $('doneInfo').textContent = `${result.name} • ${(result.size / 1048576).toFixed(2)} MB`;
@@ -672,7 +729,7 @@ async function prepare() {
     $('shareBtn').classList.toggle('hidden', !canShare);
     $('shareNote').classList.toggle('hidden', canShare);
     showDone(true);
-  } catch (e) { console.error(e); showDone(false); alert('Lỗi khi xuất PDF: ' + e.message); }
+  } catch (e) { console.error(e); showDone(false); alert(t('exportFail', { e: e.message })); }
   finally { busy(); }
 }
 $('doneBtn').onclick = prepare;
@@ -684,7 +741,7 @@ $('shareBtn').onclick = async () => {
     await navigator.share({ files: [result], title: result.name });
     dirty = false;
   } catch (e) {
-    if (e.name !== 'AbortError') alert('Không chia sẻ được. Bạn hãy bấm "Tải xuống" rồi gửi file.');
+    if (e.name !== 'AbortError') alert(t('shareFail'));
   }
 };
 $('saveBtn').onclick = () => {
@@ -713,5 +770,5 @@ $('fileInput').onchange = e => { openFile(e.target.files[0]); e.target.value = '
 ['dragenter', 'dragover'].forEach(n => addEventListener(n, e => { e.preventDefault(); $('dropzone').classList.add('drag-over'); }));
 ['dragleave', 'drop'].forEach(n => addEventListener(n, e => { e.preventDefault(); $('dropzone').classList.remove('drag-over'); }));
 addEventListener('drop', e => openFile(e.dataTransfer?.files[0]));
-$('closeBtn').onclick = () => { if (!dirty || confirm('Đóng file? Các chỉnh sửa chưa tải xuống sẽ mất.')) { dirty = false; location.reload(); } };
+$('closeBtn').onclick = () => { if (!dirty || confirm(t('confirmClose'))) { dirty = false; location.reload(); } };
 addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
